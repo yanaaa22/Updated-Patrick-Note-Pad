@@ -1212,130 +1212,122 @@
         }
     </script>
 
-    <!-- Firebase Authentication & Firestore Sync -->
+    <!-- Supabase Authentication & Database Sync -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import {
-            getAuth,
-            onAuthStateChanged,
-            signInWithEmailAndPassword,
-            createUserWithEmailAndPassword,
-            sendPasswordResetEmail,
-            signOut
-        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import {
-            getFirestore,
-            collection,
-            addDoc,
-            updateDoc,
-            deleteDoc,
-            doc,
-            query,
-            orderBy,
-            onSnapshot,
-            serverTimestamp
-        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyA4fT9m5oky1vFLQe7FT5LGPosUwDpVhVo",
-            authDomain: "patrickjournalupdated.firebaseapp.com",
-            projectId: "patrickjournalupdated",
-            storageBucket: "patrickjournalupdated.firebasestorage.app",
-            messagingSenderId: "24493258341",
-            appId: "1:24493258341:web:219f9a90a6e68e954ab88c",
-            measurementId: "G-B81XH4BC7B"
-        };
+        const SUPABASE_URL = "https://tawkrfmecclaoquynrlj.supabase.co";
+        const SUPABASE_KEY = "sb_publishable_Y0InhwV2ifr3d_fzhtSwbg_WguzbRWg";
+        const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        const db = getFirestore(app);
+        async function loadUserJournalEntries(userId) {
+            const { data, error } = await supabase
+                .from("journal_entries")
+                .select("*")
+                .eq("user_id", userId)
+                .order("created_at", { ascending: false });
 
-        let unsubscribeEntries = null;
+            if (error) {
+                updateSyncBanner("Sync error: " + (error.message || "Check table"), false);
+                return;
+            }
+
+            journalEntries = (data || []).map((row) => ({
+                id: row.id,
+                title: row.title || "",
+                date: row.date || "",
+                mood: row.mood || "glowing_pearl",
+                content: row.content || "",
+                createdAt: row.created_at || null
+            }));
+            renderEntries();
+            updateSyncBanner("Connected", true);
+        }
 
         window.firebaseLoginUser = async (email, password) => {
-            return signInWithEmailAndPassword(auth, email, password);
+            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            return data;
         };
 
         window.firebaseSignupUser = async (email, password) => {
-            return createUserWithEmailAndPassword(auth, email, password);
+            const { data, error } = await supabase.auth.signUp({ email, password });
+            if (error) throw error;
+            if (!data.session) {
+                throw new Error("Account created! Please turn off 'Confirm email' in Supabase or check your email inbox to confirm.");
+            }
+            return data;
         };
 
         window.firebaseResetPassword = async (email) => {
-            return sendPasswordResetEmail(auth, email);
+            const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+                redirectTo: window.location.origin + window.location.pathname
+            });
+            if (error) throw error;
+            return data;
         };
 
         window.firebaseLogoutUser = async () => {
-            return signOut(auth);
+            const { error } = await supabase.auth.signOut();
+            if (error) throw error;
         };
 
         window.firebaseSaveJournalEntry = async ({ id, title, date, mood, content }) => {
-            if (!auth.currentUser) {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
                 throw new Error("Please log in first.");
             }
-            const uid = auth.currentUser.uid;
             if (id) {
-                const entryRef = doc(db, "users", uid, "entries", id);
-                await updateDoc(entryRef, {
-                    title,
-                    date,
-                    mood,
-                    content,
-                    updatedAt: serverTimestamp()
-                });
+                const { error } = await supabase
+                    .from("journal_entries")
+                    .update({ title, date, mood, content })
+                    .eq("id", id)
+                    .eq("user_id", user.id);
+                if (error) throw error;
             } else {
-                const entriesCol = collection(db, "users", uid, "entries");
-                await addDoc(entriesCol, {
-                    title,
-                    date,
-                    mood,
-                    content,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
-                });
+                const { error } = await supabase
+                    .from("journal_entries")
+                    .insert({
+                        user_id: user.id,
+                        title,
+                        date,
+                        mood,
+                        content
+                    });
+                if (error) throw error;
             }
+            await loadUserJournalEntries(user.id);
         };
 
         window.firebaseDeleteJournalEntry = async (id) => {
-            if (!auth.currentUser) {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
                 throw new Error("Please log in first.");
             }
-            const uid = auth.currentUser.uid;
-            await deleteDoc(doc(db, "users", uid, "entries", id));
+            const { error } = await supabase
+                .from("journal_entries")
+                .delete()
+                .eq("id", id)
+                .eq("user_id", user.id);
+            if (error) throw error;
+            await loadUserJournalEntries(user.id);
         };
 
-        onAuthStateChanged(auth, (user) => {
-            if (unsubscribeEntries) {
-                unsubscribeEntries();
-                unsubscribeEntries = null;
-            }
-
+        supabase.auth.onAuthStateChange(async (_event, session) => {
+            const user = session?.user || null;
             applyAuthStateUI(user);
-
             if (user) {
-                const entriesRef = collection(db, "users", user.uid, "entries");
-                const q = query(entriesRef, orderBy("createdAt", "desc"));
+                await loadUserJournalEntries(user.id);
+            } else {
+                openAuthModal("login");
+            }
+        });
 
-                unsubscribeEntries = onSnapshot(
-                    q,
-                    (snapshot) => {
-                        journalEntries = snapshot.docs.map((d) => {
-                            const data = d.data();
-                            return {
-                                id: d.id,
-                                title: data.title || "",
-                                date: data.date || "",
-                                mood: data.mood || "glowing_pearl",
-                                content: data.content || "",
-                                createdAt: data.createdAt || null
-                            };
-                        });
-                        renderEntries();
-                        updateSyncBanner("Connected", true);
-                    },
-                    (err) => {
-                        updateSyncBanner("Sync error: " + (err?.message || "Check rules"), false);
-                    }
-                );
+        supabase.auth.getSession().then(async ({ data: { session } }) => {
+            const user = session?.user || null;
+            applyAuthStateUI(user);
+            if (user) {
+                await loadUserJournalEntries(user.id);
             } else {
                 openAuthModal("login");
             }
