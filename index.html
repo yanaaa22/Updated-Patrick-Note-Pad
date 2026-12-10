@@ -114,7 +114,7 @@
     <canvas id="oceanCanvas"></canvas>
 
     <!-- Main Content Layout -->
-    <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 py-6">
+    <div id="mainAppContainer" class="hidden relative z-10 max-w-4xl mx-auto px-4 sm:px-6 py-6">
 
         <!-- Header -->
         <header class="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4 glass-card p-4 sm:p-5 rounded-3xl shadow-card">
@@ -344,9 +344,6 @@
     <!-- Authentication Modal -->
     <div id="authModal" class="hidden fixed inset-0 z-50 bg-[#03045e]/70 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="glass-card rounded-3xl p-6 w-full max-w-md shadow-card relative">
-            <button type="button" onclick="closeAuthModal()" class="absolute top-4 right-4 text-xs font-bold text-[#006699] hover:text-[#003554] px-2 py-1 rounded-xl bg-white/70">
-                ✕
-            </button>
 
             <h2 id="authModalHeading" class="text-lg font-bold text-[#00486c] bubbly-font mb-1">Log In to Ocean Journal</h2>
             <p id="authModalDesc" class="text-xs text-[#006699] font-semibold mb-4">Sign in to access your entries.</p>
@@ -451,11 +448,11 @@
                 importError: "Maling format ng file!",
                 cancelEdit: "Kanselahin ang Pag-edit",
                 patrickQuotes: [
-                    ""Ang kaalaman ay hindi makakapalit sa pagkakaibigan!"",
-                    ""Instrumento rin ba ang mayonnaise?"",
-                    ""Masayang araw na naman dito sa ilalim ng dagat!"",
-                    ""Ang sarap magpalutang-lutang sa tubig!"",
-                    ""Minsan ang pinakamagandang naiisip ay parang bula!""
+                    "\"Ang kaalaman ay hindi makakapalit sa pagkakaibigan!\"",
+                    "\"Instrumento rin ba ang mayonnaise?\"",
+                    "\"Masayang araw na naman dito sa ilalim ng dagat!\"",
+                    "\"Ang sarap magpalutang-lutang sa tubig!\"",
+                    "\"Minsan ang pinakamagandang naiisip ay parang bula!\""
                 ]
             },
             en: {
@@ -483,11 +480,11 @@
                 importError: "Invalid JSON backup file!",
                 cancelEdit: "Cancel Editing",
                 patrickQuotes: [
-                    ""Knowledge can't replace friendship. I'd rather be an idiot with you!"",
-                    ""Is mayonnaise an instrument?"",
-                    ""Another glorious day under the sea!"",
-                    ""Floating underwater is the best feeling ever!"",
-                    ""Sometimes my thoughts float away like bubbles!""
+                    "\"Knowledge can't replace friendship. I'd rather be an idiot with you!\"",
+                    "\"Is mayonnaise an instrument?\"",
+                    "\"Another glorious day under the sea!\"",
+                    "\"Floating underwater is the best feeling ever!\"",
+                    "\"Sometimes my thoughts float away like bubbles!\""
                 ]
             }
         };
@@ -538,6 +535,7 @@
             changeLanguage('en');
             initOceanEngine();
             renderEntries();
+            openAuthModal('login');
         });
 
         function updateSyncBanner(text, isOnline) {
@@ -878,6 +876,7 @@
         }
 
         function closeAuthModal() {
+            if (!activeUser) return;
             document.getElementById('authModal').classList.add('hidden');
         }
 
@@ -978,7 +977,9 @@
             const btnSignup = document.getElementById('btnOpenSignup');
             const btnLogout = document.getElementById('btnLogout');
 
+            const mainApp = document.getElementById('mainAppContainer');
             if (user) {
+                if (mainApp) mainApp.classList.remove('hidden');
                 badge.innerText = user.email || 'Signed In';
                 badge.classList.remove('hidden');
                 btnLogin.classList.add('hidden');
@@ -986,6 +987,7 @@
                 btnLogout.classList.remove('hidden');
                 updateSyncBanner("Connected", true);
             } else {
+                if (mainApp) mainApp.classList.add('hidden');
                 badge.innerText = '';
                 badge.classList.add('hidden');
                 btnLogin.classList.remove('hidden');
